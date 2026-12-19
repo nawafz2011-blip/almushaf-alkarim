@@ -116,6 +116,27 @@ body.zoom .spread { align-items: flex-start; }
 .hl.sel { background: var(--sel); }
 .hl.play { background: var(--play); }
 .hl.bm { box-shadow: inset 0 -3px 0 #d4a73a; }   /* the bookmarked ayah */
+/* text mushaf (KFGQPC 1441 page fonts): the page is written, not a picture */
+.tpage { background: #fffdf7; }
+.tpage::before { content: ""; position: absolute; inset: 2.2% 3% 3.4%; border: 1.5px solid #c9b27a; border-radius: 3px; box-shadow: inset 0 0 0 3px #fffdf7, inset 0 0 0 4.5px #c9b27a; pointer-events: none; }
+.tp { position: absolute; inset: 4.6% 6% 5.4%; display: grid; grid-template-rows: repeat(15, 1fr); grid-template-columns: minmax(0, 1fr); align-items: center; color: #1b1b1b; visibility: hidden; }
+.tp.ready { visibility: visible; }
+.tp.open { grid-template-rows: none; align-content: center; row-gap: .75em; }
+.tl { display: flex; justify-content: space-between; gap: .04em; white-space: nowrap; line-height: 1.25; }
+.tl.c { justify-content: center; gap: .22em; }
+.tl.m { width: max-content; justify-content: flex-start; gap: .04em; }
+.tp .hl { position: static; border-radius: .18em; }
+.tl.sh { justify-content: center; }
+@font-face { font-family: "QCF_BSML"; src: url("qcf/bsml.woff2") format("woff2"); font-display: block; }
+.tl.sh { position: relative; font-family: "QCF_BSML"; line-height: 1; }
+.tl.sh .fr { font-size: 1.55em; color: #1b1b1b; }
+.tl.sh .nm { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: .3em; font-size: 1.2em; }
+.tl.bs { font-family: "QCF_BSML"; justify-content: center; font-size: 1.15em; }
+.tpn { position: absolute; bottom: .5%; inset-inline: 0; text-align: center; font: 11px var(--font-ui); color: #8a7a55; }
+.tp .hl.sel, .tp .hl.play, .tp .hl.hover { background: none; }
+.tp .hl.sel, .tp .hl.play { color: #1d6fb8; }
+@media (hover: hover) { .tp .hl.hover { color: #3f8fd4; } }
+.tp .hl.bm { box-shadow: none; text-decoration: underline 2px #d4a73a; text-underline-offset: .35em; }
 
 .pager { display: flex; gap: 10px; align-items: center; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
@@ -414,6 +435,7 @@ const MUSHAFS = {
   big:       pdfMushaf("big", "مصحف المدينة · خط كبير", () => 806,
                [[0.8, 43, 0.8, 26], [0.8, 41, 0.8, 24]], [24, 433], () => 38, () => 616),
   tajweed:   { name: "مصحف التجويد الملوّن", ext: "png", H: () => 707, M: BODY_B, F: { h: 30, mg: 100, tw: 350, ow: 10, oh: 15 }, warsh: false },
+  qcf:       { name: "مصحف المدينة · خط المجمع (بدون صور)", text: true, coords: "hafs", H: () => 672, warsh: false },
   warsh:     { name: "ورش عن نافع",         ext: "png", H: () => 739, M: BODY_B, F: { h: 20, mg: 80, tw: 376, ow: 5, oh: 10 }, warsh: true },
 };
 const coordsOf = m => MUSHAFS[m].coords || m;
@@ -507,6 +529,75 @@ function rectsRaw(mz, list, page) {
 /* ---------- Page images: pages/ folder next to this file ---------- */
 const pageSrc = (m, p) => `pages/${m}/${p}.${MUSHAFS[m].ext}`;
 
+/* ---------- Text mushaf: KFGQPC 1441 page fonts, one font per page, lines as printed ---------- */
+// qcf/layout.json: per page, per line: ["h", surah] header, ["b"] basmala, or [centered, [n, "glyphs"], ...]
+// where n is the ayah's place on the page; "@42@x" is glyph x from page 42's font (two glyphs missing from their own page font)
+const QCF_V = 1;
+let qcfLayout = null;
+const qcfLoad = () => qcfLayout || (qcfLayout = fetch("qcf/layout.json?v=" + QCF_V)
+  .then(r => { if (!r.ok) throw 0; return r.json(); }).catch(e => { qcfLayout = null; throw e; }));
+const qcfFonts = {};
+function qcfFont(p) {
+  if (!qcfFonts[p]) {
+    const f = new FontFace("qp" + p, `url(qcf/f/p${p}.woff2)`);
+    qcfFonts[p] = f.load().then(ff => { document.fonts.add(ff); }).catch(e => { delete qcfFonts[p]; throw e; });
+  }
+  return qcfFonts[p];
+}
+function qcfHTML(p, lines) {
+  const first = X().first[p - 1];
+  const tok = t => t.replace(/@(\d+)@(.)/g, (m, q, c) => `<span style="font-family:qp${q}">${c}</span>`);
+  return lines.map(L => {
+    if (L[0] === "h") {
+      const n = L[1], name = String.fromCharCode(n <= 37 ? 0xFB8C + n : 0xFBD3 + n - 38);
+      return `<div class="tl sh" aria-label="سورة ${SURAHS[n - 1][0]}"><span class="fr">\uFC20</span><span class="nm"><span>\uFB8C</span><span>${name}</span></span></div>`;
+    }
+    if (L[0] === "b") return `<div class="tl bs" aria-label="بسم الله الرحمن الرحيم">\uFB51\uFB52\uFB53</div>`;
+    return `<div class="tl ${L[0] ? "c" : "j"}">` + L.slice(1).map(([n, ts]) =>
+      ts.split(" ").map(t => `<span class="hl" data-i="${first + n}">${tok(t)}</span>`).join("")).join("") + "</div>";
+  }).join("");
+}
+// One type size for the page, as printed: the lines fill the width; a line that would not fit gets a little smaller
+function qcfFit(box) {
+  if (!box.classList.contains("ready") || !box.clientWidth) return;
+  const W = box.clientWidth, rowH = box.clientHeight / (box.classList.contains("open") ? 12 : 15), base = 20;
+  box.style.fontSize = base + "px";
+  const js = [...box.querySelectorAll(".tl.j, .tl.c:not(.sh)")];
+  js.forEach(l => { l.style.fontSize = ""; l.classList.add("m"); });
+  const r = js.map(l => W / l.offsetWidth), jr = js.map((l, k) => l.classList.contains("j") ? r[k] : null).filter(x => x);
+  js.forEach(l => l.classList.remove("m"));
+  const sorted = jr.slice().sort((a, b) => a - b), med = sorted.length ? sorted[sorted.length >> 1] : W / 330;
+  const fs = Math.min(base * med * 0.995, rowH / 1.45);
+  box.style.fontSize = fs + "px";
+  js.forEach((l, k) => { if (base * r[k] * 0.995 < fs) l.style.fontSize = (base * r[k] * 0.995 / fs) + "em"; });
+}
+const qcfRO = window.ResizeObserver ? new ResizeObserver(es => es.forEach(e => qcfFit(e.target))) : null;
+function textPage(div, p) {
+  div.classList.add("tpage");
+  const box = document.createElement("div");
+  box.className = "tp" + (p <= 2 ? " open" : "");
+  div.appendChild(box);
+  div.insertAdjacentHTML("beforeend", `<div class="tpn">${ar(p)}</div>`);
+  const m = mushaf;
+  qcfLoad().then(all => {
+    const lines = all[p - 1], need = new Set([p]);
+    JSON.stringify(lines).replace(/@(\d+)@/g, (x, q) => need.add(+q));
+    const bs = lines.some(L => L[0] === "h" || L[0] === "b") ? document.fonts.load('20px "QCF_BSML"', "\uFC20") : null;
+    return Promise.all([...[...need].map(qcfFont), bs]).then(() => lines);
+  }).then(lines => {
+    if (m !== mushaf) return;
+    box.style.fontFamily = "qp" + p;
+    box.innerHTML = qcfHTML(p, lines);
+    box.classList.add("ready");
+    qcfFit(box);
+    if (qcfRO) qcfRO.observe(box);
+    paint();
+  }).catch(() => {
+    div.insertAdjacentHTML("beforeend", '<div class="note" style="position:absolute;inset:40% 10% auto;text-align:center">تعذّر تحميل الصفحة. تأكد من اتصال الإنترنت.</div>');
+  });
+  return div;
+}
+
 /* ---------- Rendering ---------- */
 let page = 1, cur = -1, playing = false, playIdx = -1;
 let zoomOn = store.get("zoom") === "1";
@@ -535,6 +626,7 @@ function pageEl(p) {
   div.className = "page";
   const [x0, x1, y0, y1] = frameOf(p).crop, cw = x1 - x0, ch = y1 - y0;
   div.style.aspectRatio = cw + " / " + ch;
+  if (MZ().text) return textPage(div, p);
   const img = document.createElement("img");
   img.alt = "صفحة " + ar(p);
   img.style.cssText = `width:${456 / cw * 100}%;left:${-x0 / cw * 100}%;top:${-y0 / ch * 100}%`;
@@ -573,7 +665,8 @@ function render(p) {
   renderTafsir();
   // warm the next pages so turning is instant
   const nx = ps[ps.length - 1] + 1;
-  [nx, nx + 1].filter(q => q <= 604).forEach(q => { new Image().src = pageSrc(mushaf, q); });
+  if (MZ().text) [nx, nx + 1].filter(q => q <= 604).forEach(q => qcfFont(q).catch(() => {}));
+  else [nx, nx + 1].filter(q => q <= 604).forEach(q => { new Image().src = pageSrc(mushaf, q); });
 }
 
 /* ---------- Tafsir list for the pages on screen ---------- */
