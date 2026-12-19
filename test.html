@@ -156,7 +156,11 @@ body.zoom .spread { width: max-content; margin: 0 auto; touch-action: auto; }
 .tl.m { width: max-content; justify-content: flex-start; gap: .04em; }
 .tp .hl { position: static; border-radius: .18em; }
 .tl.sh { justify-content: center; }
-.tl.sh span { font: 600 .62em/1.6 var(--font-body); color: #5a4520; background: #f7efdc; border: 1.5px solid #b8955a; border-radius: .35em; padding: 0 3.2em; box-shadow: inset 0 0 0 2px #f7efdc, inset 0 0 0 3px #b8955a; }
+@font-face { font-family: "QCF_BSML"; src: url("qcf/bsml.woff2") format("woff2"); font-display: block; }
+.tl.sh { position: relative; font-family: "QCF_BSML"; line-height: 1; }
+.tl.sh .fr { font-size: 1.55em; color: #1b1b1b; }
+.tl.sh .nm { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: .3em; font-size: 1.2em; }
+.tl.bs { font-family: "QCF_BSML"; justify-content: center; font-size: 1.15em; }
 .tpn { position: absolute; bottom: .5%; inset-inline: 0; text-align: center; font: 11px var(--font-ui); color: #8a7a55; }
 .tp .x { font-weight: normal; }
 
@@ -648,13 +652,15 @@ function qcfFont(p) {
   }
   return qcfFonts[p];
 }
-const QCF_BASMALA = "\uFC41 \uFC42 \uFC43 \uFC44";   // from page 1's font
 function qcfHTML(p, lines) {
   const first = X().first[p - 1];
   const tok = t => t.replace(/@(\d+)@(.)/g, (m, q, c) => `<span style="font-family:qp${q}">${c}</span>`);
   return lines.map(L => {
-    if (L[0] === "h") return `<div class="tl sh"><span>سورة ${SURAHS[L[1] - 1][0]}</span></div>`;
-    if (L[0] === "b") return `<div class="tl c" style="font-family:qp1">${QCF_BASMALA.split(" ").map(t => `<span>${t}</span>`).join("")}</div>`;
+    if (L[0] === "h") {
+      const n = L[1], name = String.fromCharCode(n <= 37 ? 0xFB8C + n : 0xFBD3 + n - 38);
+      return `<div class="tl sh" aria-label="سورة ${SURAHS[n - 1][0]}"><span class="fr">\uFC20</span><span class="nm"><span>\uFB8C</span><span>${name}</span></span></div>`;
+    }
+    if (L[0] === "b") return `<div class="tl bs" aria-label="بسم الله الرحمن الرحيم">\uFB51\uFB52\uFB53</div>`;
     return `<div class="tl ${L[0] ? "c" : "j"}">` + L.slice(1).map(([n, ts]) =>
       ts.split(" ").map(t => `<span class="hl" data-i="${first + n}">${tok(t)}</span>`).join("")).join("") + "</div>";
   }).join("");
@@ -684,8 +690,8 @@ function textPage(div, p) {
   qcfLoad().then(all => {
     const lines = all[p - 1], need = new Set([p]);
     JSON.stringify(lines).replace(/@(\d+)@/g, (x, q) => need.add(+q));
-    if (lines.some(L => L[0] === "b")) need.add(1);
-    return Promise.all([...need].map(qcfFont)).then(() => lines);
+    const bs = lines.some(L => L[0] === "h" || L[0] === "b") ? document.fonts.load('20px "QCF_BSML"', "\uFC20") : null;
+    return Promise.all([...[...need].map(qcfFont), bs]).then(() => lines);
   }).then(lines => {
     if (m !== mushaf) return;
     box.style.fontFamily = "qp" + p;
