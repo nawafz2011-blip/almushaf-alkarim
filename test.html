@@ -645,7 +645,7 @@ function pageSrc(m, p) {
 // where n is the ayah's place on the page; "@42@x" is glyph x from page 42's font (two glyphs missing from their own page font)
 const QCF_V = 1;
 let qcfLayout = null;
-const qcfLoad = () => qcfLayout || (qcfLayout = fetch("qcf/layout.json?v=" + QCF_V)
+const qcfLoad = () => qcfLayout || (qcfLayout = fetch("qcf/layout2.json?v=" + QCF_V)
   .then(r => { if (!r.ok) throw 0; return r.json(); }).catch(e => { qcfLayout = null; throw e; }));
 const qcfFonts = {};
 function qcfFont(p) {
